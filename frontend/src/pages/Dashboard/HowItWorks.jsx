@@ -1,5 +1,6 @@
 import { Mic2, Scale, FileDown, ChevronRight } from "lucide-react";
 import SectionHeading from "./SectionHeading";
+import useLang from "../../hooks/useLang";
 
 const STEPS = [
   {
@@ -8,6 +9,8 @@ const STEPS = [
     colorVar:  "var(--saffron)",
     Icon:      Mic2,
     titleDeva: "बोलें या टाइप करें",
+    titleEn:   "Speak or type",
+    subtitleHi: "हिंदी, अंग्रेज़ी या हिंग्लिश में बोलें या टाइप करें",
     subtitle:  "Speak or type in Hindi, English, or Hinglish",
   },
   {
@@ -16,6 +19,8 @@ const STEPS = [
     colorVar:  "var(--navy)",
     Icon:      Scale,
     titleDeva: "कानूनी सलाह पाएं",
+    titleEn:   "Get legal guidance",
+    subtitleHi: "तुरंत सरल भाषा में कानूनी मार्गदर्शन पाएं",
     subtitle:  "Get plain-language legal guidance instantly",
   },
   {
@@ -24,17 +29,20 @@ const STEPS = [
     colorVar:  "var(--green)",
     Icon:      FileDown,
     titleDeva: "दस्तावेज़ डाउनलोड करें",
+    titleEn:   "Download documents",
+    subtitleHi: "RTI ड्राफ्ट, कानूनी नोटिस और बहुत कुछ डाउनलोड करें",
     subtitle:  "Download RTI drafts, legal notices & more",
   },
 ];
 
 export default function HowItWorks() {
+  const { t } = useLang();
   return (
     <section id="how-it-works" aria-labelledby="how-heading" style={{ marginTop: 24 }}>
       <SectionHeading
         id="how-heading"
-        titleDeva="कैसे काम करता है"
-        subtitle="How Nyaya Sahayak works — 3 simple steps"
+        titleDeva={t("कैसे काम करता है", "How it works")}
+        subtitle={t("न्याय सहायक कैसे काम करता है — 3 सरल चरण", "How Nyaya Sahayak works — 3 simple steps")}
       />
 
       <div
@@ -99,7 +107,7 @@ export default function HowItWorks() {
                   transition: "color 0.25s ease",
                 }}
               >
-                {step.titleDeva}
+                {t(step.titleDeva, step.titleEn)}
               </p>
 
               {/* Subtitle */}
@@ -112,7 +120,7 @@ export default function HowItWorks() {
                   transition: "color 0.25s ease",
                 }}
               >
-                {step.subtitle}
+                {t(step.subtitleHi, step.subtitle)}
               </p>
             </div>
 

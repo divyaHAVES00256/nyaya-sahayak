@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import useLang from "../../hooks/useLang";
 
 const STATS = [
-  { id: "domains",  target: 8,    suffix: "",   label: "Legal Domains Covered",     animate: true  },
-  { id: "helpline", target: 1516, suffix: "",   label: "NALSA Helpline Number",      animate: false },
-  { id: "langs",    target: 22,   suffix: "+",  label: "Indian Languages Supported", animate: true  },
-  { id: "free",     target: 100,  suffix: "%",  label: "Free \u2022 \u0928\u093F\u0903\u0936\u0941\u0932\u094D\u0915", animate: false },
+  { id: "domains",  target: 8,    suffix: "",   labelHi: "कानूनी क्षेत्र",          labelEn: "Legal Domains Covered",     animate: true  },
+  { id: "helpline", target: 1516, suffix: "",   labelHi: "NALSA हेल्पलाइन नंबर",     labelEn: "NALSA Helpline Number",      animate: false },
+  { id: "languageModes", target: 3, suffix: "", labelHi: "हिंदी, अंग्रेज़ी और हिंग्लिश", labelEn: "Hindi, English & Hinglish", animate: true },
+  { id: "free",     target: 100,  suffix: "%",  labelHi: "निःशुल्क",                labelEn: "Free",                       animate: false },
 ];
 
 function easeOutCubic(t) {
@@ -12,7 +13,8 @@ function easeOutCubic(t) {
 }
 
 export default function StatsTicker() {
-  const [counts, setCounts] = useState({ domains: 0, helpline: 1516, langs: 0, free: 100 });
+  const { t } = useLang();
+  const [counts, setCounts] = useState({ domains: 0, helpline: 1516, languageModes: 0, free: 100 });
 
   useEffect(() => {
     const duration = 1500;
@@ -24,7 +26,7 @@ export default function StatsTicker() {
       setCounts((prev) => ({
         ...prev,
         domains: Math.round(eased * 8),
-        langs:   Math.round(eased * 22),
+        languageModes: Math.round(eased * 3),
       }));
       if (progress < 1) requestAnimationFrame(step);
     });
@@ -93,7 +95,7 @@ export default function StatsTicker() {
                 transition: "color 0.25s ease",
               }}
             >
-              {stat.label}
+              {t(stat.labelHi, stat.labelEn)}
             </span>
           </div>
         ))}

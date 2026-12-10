@@ -6,7 +6,54 @@ const GROQ_API_KEY = import.meta.env.VITE_GROQ_API_KEY || "";
 const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 
-async function answerWithGroq(question) {
+// Unambiguous Romanized Hindi markers (no English collisions like "the", "fir", "par", "pe").
+const STRONG_HINGLISH_WORDS = new Set([
+  "kya", "kaise", "kese", "kesa", "kesi", "kab", "kahan", "kyun", "kyon", "kyu",
+  "kyunki", "kyoki", "kaun", "kitna", "kitne", "hai", "hain", "hoga", "hogi", "honge",
+  "hota", "hoti", "hote", "tha", "thi", "kare", "karen", "karna", "karni", "karne",
+  "karo", "karte", "karti", "kiya", "krna", "krni", "krne", "kro", "krte", "sakta",
+  "sakti", "sakte", "mujhe", "mera", "meri", "aap", "aapko", "nahi", "nahin",
+  "chahiye", "chaiye", "chahie", "milega", "milegi", "batao", "bataiye", "bataye",
+  "btao", "btaye", "samjhao", "kanoon", "adhikar", "shikayat", "vakil", "adalat",
+  "sarkar", "sarkari", "yojana", "madad", "zaroori", "agar", "lekin", "magar",
+  "aur", "bhi", "toh", "mein", "wala", "wali", "wale", "jankari", "jaankari",
+]);
+
+const WEAK_HINGLISH_WORDS = new Set([
+  "ka", "ki", "ke", "ko", "se", "kar", "dena", "lena", "kuch", "koi", "tum", "mere", "sab", "tak", "bata", "hum",
+]);
+
+function detectClientLanguage(text) {
+  const lowered = text.toLowerCase();
+  if (/\b(?:in|answer in|reply in)\s+english\b/.test(lowered)) return "english";
+  if (/\b(?:in|answer in|reply in)\s+hinglish\b/.test(lowered)) return "hinglish";
+  if (/\b(?:in|answer in|reply in)\s+hindi\b/.test(lowered)) return "hindi";
+
+  const words = lowered.match(/\b[a-z]{2,}\b/g) || [];
+  if (/[\u0900-\u097F]/.test(text)) {
+    const longLatin = words.filter((w) => w.length > 3);
+    return longLatin.length >= 3 ? "hinglish" : "hindi";
+  }
+
+  let strongHits = 0;
+  let weakHits = 0;
+  for (const w of words) {
+    if (STRONG_HINGLISH_WORDS.has(w)) strongHits += 1;
+    else if (WEAK_HINGLISH_WORDS.has(w)) weakHits += 1;
+  }
+  if (strongHits >= 1 || weakHits >= 2) return "hinglish";
+  return "english";
+}
+
+async function answerWithGroq(question, language = null) {
+  const resolvedLanguage = language || detectClientLanguage(question);
+  const languageRule =
+    resolvedLanguage === "hindi"
+      ? "You MUST reply strictly in Hindi using Devanagari script (हिंदी). Do NOT use Urdu/Arabic script and do NOT reply in English."
+      : resolvedLanguage === "hinglish"
+        ? "You MUST reply in easy Hinglish (Hindi sentences written in English/Latin letters mixed with common English legal words, e.g. 'Aap Section 6 ke tahat RTI file kar sakte hain'). Do NOT reply in pure English and do NOT use Devanagari or Urdu script."
+        : "You MUST reply strictly in clear, simple English only. Do NOT use Hindi, Devanagari, or Urdu script.";
+
   const response = await fetch(GROQ_CHAT_URL, {
     method: "POST",
     headers: {
@@ -23,8 +70,7 @@ async function answerWithGroq(question) {
           content:
             "You are Nyaya Sahayak, an Indian legal information assistant. " +
             "Answer questions about Indian law concisely and accurately. " +
-            "If the question is in English, reply in clear English. " +
-            "If it is in Hindi or Hinglish, reply in easy Hinglish (simple Hindi in Latin script mixed with English). " +
+            `${languageRule} ` +
             "Write in plain text only: do NOT use markdown formatting like **bold**, *italics*, or # headings. " +
             "Use a short paragraph for direct questions or clean numbered steps with line breaks for procedures. " +
             "Do not give personal legal advice; provide general legal information only.",
@@ -50,21 +96,26 @@ async function answerWithGroq(question) {
     sources: [],
     generation_mode: "free_model",
     model_used: "openai/gpt-oss-120b",
+    language: resolvedLanguage,
     notice: "",
     safety: { passed: true, score: 1.0, threshold: 0.75, dimensions: {}, reasons: [] },
   };
 }
 
-async function transcribeWithGroq(blob) {
+async function requestGroqTranscription(blob, forceHindi = false) {
   const formData = new FormData();
   formData.append("file", blob, "voice-question.webm");
   formData.append("model", "whisper-large-v3");
-  formData.append("language", "hi");
+  if (forceHindi) {
+    formData.append("language", "hi");
+  }
   formData.append("temperature", "0");
   formData.append("response_format", "verbose_json");
   formData.append(
     "prompt",
-    "RTI file kaise karte hain. Indian legal question in Hindi, Hinglish, or English."
+    forceHindi
+      ? "भारतीय कानून, आरटीआई, एफआईआर के बारे में हिंदी में सवाल।"
+      : "Indian legal question in Hindi or English."
   );
 
   const response = await fetch(GROQ_STT_URL, {
@@ -76,20 +127,39 @@ async function transcribeWithGroq(blob) {
   if (!response.ok) {
     throw new Error(`Groq transcription failed (${response.status}).`);
   }
+  return response.json();
+}
 
-  const payload = await response.json();
-  const text = String(payload?.text || "").trim();
+async function transcribeWithGroq(blob) {
+  let payload = await requestGroqTranscription(blob, false);
+  let text = String(payload?.text || "").trim();
+  const rawLang = String(payload?.language || "").trim().toLowerCase();
+
+  // Whisper often mislabels spoken Hindi as Urdu/Arabic script; retry with language='hi' for Devanagari.
+  if (
+    ["ur", "urdu", "ar", "arabic", "pa", "sd", "fa"].includes(rawLang) ||
+    /[\u0600-\u06FF]/.test(text)
+  ) {
+    payload = await requestGroqTranscription(blob, true);
+    text = String(payload?.text || "").trim();
+  }
+
   if (!text) {
     throw new Error("No speech was detected. Try a clearer or longer recording.");
   }
 
-  const hasDevanagari = /[\u0900-\u097F]/.test(text);
-  const detectedLanguage = hasDevanagari ? "hi" : "en";
+  const detectedLanguage = detectClientLanguage(text);
+  const languageTags =
+    detectedLanguage === "hinglish"
+      ? ["hi", "en"]
+      : detectedLanguage === "hindi"
+        ? ["hi"]
+        : ["en"];
   return {
     text,
     detected_language: detectedLanguage,
-    language_tags: [detectedLanguage],
-    is_code_mixed: false,
+    language_tags: languageTags,
+    is_code_mixed: detectedLanguage === "hinglish",
     language_probability: 1.0,
   };
 }
@@ -97,16 +167,22 @@ async function transcribeWithGroq(blob) {
 /**
  * Ask the backend (or Groq directly when no backend is configured) to answer a legal question.
  */
-export async function answerLegalQuestion(question) {
+export async function answerLegalQuestion(question, language = null) {
   if (!API_BASE_URL && GROQ_API_KEY) {
-    return answerWithGroq(question);
+    return answerWithGroq(question, language);
   }
 
   try {
+    const body = { question, limit: 3 };
+    // Forward the voice-detected language tag when available.
+    if (language) {
+      body.language = language;
+    }
+
     const response = await fetch(`${API_BASE_URL}/api/v1/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, limit: 3 }),
+      body: JSON.stringify(body),
     });
 
     if (!response.ok) {
@@ -123,7 +199,7 @@ export async function answerLegalQuestion(question) {
     return response.json();
   } catch (err) {
     if (GROQ_API_KEY) {
-      return answerWithGroq(question);
+      return answerWithGroq(question, language);
     }
     throw err;
   }

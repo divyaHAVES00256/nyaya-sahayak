@@ -4,13 +4,16 @@ import PageShell from "../components/layout/PageShell";
 import GovCard from "../components/ui/GovCard";
 import GovButton from "../components/ui/GovButton";
 import { useTTS } from "../hooks/useTTS";
+import useLang from "../hooks/useLang";
 
 const TEMPLATES = [
   {
     id: "rti",
     title: "RTI Application Form (Form A)",
+    titleHi: "RTI आवेदन फ़ॉर्म (फ़ॉर्म A)",
     act: "Right to Information Act, 2005 — Section 6(1)",
     summary: "Request official public records from any Central or State Public Information Officer (PIO).",
+    summaryHi: "किसी भी केंद्रीय या राज्य लोक सूचना अधिकारी (PIO) से आधिकारिक सार्वजनिक रिकॉर्ड का अनुरोध करें।",
     filename: "RTI_Application_Template.txt",
     content: `APPLICATION FOR INFORMATION UNDER SECTION 6(1) OF THE RTI ACT, 2005
 
@@ -33,8 +36,10 @@ Date: ______________          Signature: ______________`,
   {
     id: "fir",
     title: "Police Complaint / Zero FIR Draft",
+    titleHi: "पुलिस शिकायत / ज़ीरो FIR ड्राफ़्ट",
     act: "Bharatiya Nagarik Suraksha Sanhita, 2023 — Section 173",
     summary: "Written complaint format to report a cognizable offence at any police station.",
+    summaryHi: "किसी भी थाने में संज्ञेय अपराध की रिपोर्ट करने के लिए लिखित शिकायत प्रारूप।",
     filename: "Police_Complaint_FIR_Draft.txt",
     content: `To,
 The Station House Officer (SHO),
@@ -55,8 +60,10 @@ Date: ______________          Signature: ______________`,
   {
     id: "consumer",
     title: "Consumer Complaint Format",
+    titleHi: "उपभोक्ता शिकायत प्रारूप",
     act: "Consumer Protection Act, 2019 — Section 35",
     summary: "File a complaint before the District Consumer Disputes Redressal Commission.",
+    summaryHi: "जिला उपभोक्ता विवाद प्रतितोष आयोग के समक्ष शिकायत दर्ज करें।",
     filename: "Consumer_Complaint_Draft.txt",
     content: `BEFORE THE DISTRICT CONSUMER DISPUTES REDRESSAL COMMISSION AT [DISTRICT]
 
@@ -74,8 +81,10 @@ Date: ______________          Signature: ______________`,
   {
     id: "legal-aid",
     title: "Free Legal Aid Application (NALSA)",
+    titleHi: "निःशुल्क विधिक सहायता आवेदन (NALSA)",
     act: "Legal Services Authorities Act, 1987 — Section 12",
     summary: "Apply for free legal representation through District/State Legal Services Authority.",
+    summaryHi: "जिला/राज्य विधिक सेवा प्राधिकरण के माध्यम से निःशुल्क विधिक प्रतिनिधित्व के लिए आवेदन करें।",
     filename: "NALSA_Legal_Aid_Application.txt",
     content: `APPLICATION FOR FREE LEGAL SERVICES
 
@@ -108,23 +117,27 @@ export default function DocumentsPage({ activeTab, onTabChange }) {
   const [query, setQuery] = useState("");
   const [previewId, setPreviewId] = useState(null);
   const { speak } = useTTS();
+  const { t } = useLang();
 
-  const filtered = TEMPLATES.filter(
-    (item) =>
-      item.title.toLowerCase().includes(query.toLowerCase()) ||
-      item.act.toLowerCase().includes(query.toLowerCase()) ||
-      item.summary.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = TEMPLATES.filter((item) => {
+    const haystack = [item.title, item.titleHi, item.act, item.summary, item.summaryHi]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(query.toLowerCase());
+  });
 
   return (
     <PageShell showSidebar={true} activeTab={activeTab} onTabChange={onTabChange}>
       <div style={{ maxWidth: 1000, margin: "0 auto", padding: "12px 0 32px" }}>
         <div style={{ marginBottom: 20 }}>
           <h1 style={{ fontSize: 28, fontWeight: 700, color: "var(--navy)", margin: 0 }}>
-            Legal Documents & Templates
+            {t("विधिक दस्तावेज़ एवं टेम्पलेट", "Legal Documents & Templates")}
           </h1>
           <p style={{ color: "var(--text-secondary)", marginTop: 8 }}>
-            Download ready-to-fill Indian legal application drafts for RTI, FIR, Consumer, and Free Legal Aid.
+            {t(
+              "RTI, FIR, उपभोक्ता और निःशुल्क विधिक सहायता के लिए तैयार-भरने योग्य भारतीय विधिक आवेदन प्रारूप डाउनलोड करें।",
+              "Download ready-to-fill Indian legal application drafts for RTI, FIR, Consumer, and Free Legal Aid."
+            )}
           </p>
         </div>
 
@@ -145,8 +158,8 @@ export default function DocumentsPage({ activeTab, onTabChange }) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search templates (e.g., RTI, FIR, Consumer, NALSA)..."
-            aria-label="Search legal templates"
+            placeholder={t("टेम्पलेट खोजें (जैसे RTI, FIR, Consumer, NALSA)...", "Search templates (e.g., RTI, FIR, Consumer, NALSA)...")}
+            aria-label={t("विधिक टेम्पलेट खोजें", "Search legal templates")}
             style={{
               flex: 1,
               border: "none",
@@ -162,29 +175,34 @@ export default function DocumentsPage({ activeTab, onTabChange }) {
           {filtered.map((item) => (
             <GovCard
               key={item.id}
-              title={item.title}
+              title={t(item.titleHi, item.title)}
               subtitle={item.act}
               icon={FileText}
               accentColor="#003580"
             >
               <p style={{ margin: "0 0 14px", color: "var(--text-secondary)", fontSize: 14 }}>
-                {item.summary}
+                {t(item.summaryHi, item.summary)}
               </p>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <GovButton
                   variant="primary"
                   onClick={() => {
                     downloadTemplate(item);
-                    speak(`Downloading ${item.title}`);
+                    speak(
+                      t(
+                        `${t(item.titleHi, item.title)} डाउनलोड हो रहा है`,
+                        `Downloading ${item.title}`
+                      )
+                    );
                   }}
                 >
-                  <Download size={16} /> Download Template
+                  <Download size={16} /> {t("टेम्पलेट डाउनलोड करें", "Download Template")}
                 </GovButton>
                 <GovButton
                   variant="secondary"
                   onClick={() => setPreviewId(previewId === item.id ? null : item.id)}
                 >
-                  {previewId === item.id ? "Hide Preview" : "Preview Draft"}
+                  {previewId === item.id ? t("पूर्वावलोकन छिपाएँ", "Hide Preview") : t("ड्राफ़्ट देखें", "Preview Draft")}
                 </GovButton>
               </div>
               {previewId === item.id && (

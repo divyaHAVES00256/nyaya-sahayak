@@ -10,6 +10,7 @@ export function useSTT(onTranscript) {
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [languageTag, setLanguageTag] = useState("");
+  const [detectedLanguage, setDetectedLanguage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSupported] = useState(
     () =>
@@ -46,6 +47,7 @@ export function useSTT(onTranscript) {
       prefixRef.current = typeof existingText === "string" ? existingText.trim() : "";
       setTranscript("");
       setLanguageTag("");
+      setDetectedLanguage("");
       setErrorMessage("");
 
       try {
@@ -97,6 +99,8 @@ export function useSTT(onTranscript) {
               : newText;
             setTranscript(combined);
             setLanguageTag(result.language_tags.join("+"));
+            // Save the detected language ("hindi", "english", or "hinglish") for the answer request.
+            setDetectedLanguage(result.detected_language || "");
             onTranscriptRef.current?.(combined);
           } catch (error) {
             if (mountedRef.current) setErrorMessage(error.message);
@@ -127,11 +131,17 @@ export function useSTT(onTranscript) {
     recorder.stop();
   }, []);
 
+  const clearDetectedLanguage = useCallback(() => {
+    setDetectedLanguage("");
+  }, []);
+
   return {
     startListening,
     stopListening,
     transcript,
     languageTag,
+    detectedLanguage,
+    clearDetectedLanguage,
     isListening,
     isTranscribing,
     isSupported,

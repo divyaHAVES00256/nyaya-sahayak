@@ -2,8 +2,11 @@
 // Official footer — ministry attribution on left, NIC credit on right.
 // In normal document flow (not fixed) — sits below main content.
 
+import useLang from "../../hooks/useLang";
+
 export default function GovFooter() {
   const currentYear = new Date().getFullYear();
+  const { t } = useLang();
 
   return (
     <footer
@@ -32,7 +35,7 @@ export default function GovFooter() {
           lineHeight: 1.5,
         }}
       >
-        © {currentYear} Ministry of Law and Justice, Government of India
+        © {currentYear} {t("विधि एवं न्याय मंत्रालय, भारत सरकार", "Ministry of Law and Justice, Government of India")}
       </p>
 
       {/* Right: NIC credit */}
@@ -46,7 +49,7 @@ export default function GovFooter() {
           color: "rgba(255,255,255,0.85)",
         }}
       >
-        <span>Designed &amp; Developed by</span>
+        <span>{t("द्वारा डिज़ाइन एवं विकसित", "Designed & Developed by")}</span>
 
         {/* NIC logotype — text-based, no external image dependency */}
         <span

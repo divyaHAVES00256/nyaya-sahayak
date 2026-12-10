@@ -10,6 +10,8 @@ from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 
+from backend.language import detect_text_language, language_instruction
+
 DEFAULT_FREE_MODEL = "openrouter/free"
 FREE_MODEL_SUFFIX = ":free"
 DEFAULT_MAX_TOKENS = 1200
@@ -60,13 +62,18 @@ class OpenRouterFreeGenerator:
         self,
         question: str,
         evidence: list[dict[str, str | float]],
+        language: str | None = None,
     ) -> str:
         """Ask a free OpenRouter model for an answer grounded in FAQ records."""
-        return self._generate(question, evidence, grounded=True)
+        return self._generate(question, evidence, grounded=True, language=language)
 
-    def generate_zero_shot(self, question: str) -> str:
+    def generate_zero_shot(
+        self,
+        question: str,
+        language: str | None = None,
+    ) -> str:
         """Generate without retrieved FAQ evidence for paired baseline evaluation."""
-        return self._generate(question, [], grounded=False)
+        return self._generate(question, [], grounded=False, language=language)
 
     def _generate(
         self,
@@ -74,8 +81,13 @@ class OpenRouterFreeGenerator:
         evidence: list[dict[str, str | float]],
         *,
         grounded: bool,
+        language: str | None = None,
     ) -> str:
         """Generate with a matched prompt style, with or without FAQ context."""
+        # Resolve whether to reply in Hindi, English, or Hinglish.
+        target_language = detect_text_language(question, explicit_language=language)
+        lang_rule = language_instruction(target_language)
+
         if grounded:
             system_prompt = (
                 "You answer questions about Indian law using only the supplied FAQ "
@@ -83,11 +95,8 @@ class OpenRouterFreeGenerator:
                 "Answer only the specific question; ignore evidence details that do "
                 "not directly help answer it. If the evidence is insufficient, say "
                 "so briefly instead of guessing. Preserve relevant conditions and "
-                "Follow explicit language and length instructions in "
-                "the question; otherwise, if the question is in English reply in "
-                "clear English, and if it is in Hindi or Hinglish reply in easy "
-                "Hinglish (simple Hindi in Latin/English script mixed with English) "
-                "rather than pure Devanagari. Keep the answer "
+                f"exceptions. {lang_rule} Follow any explicit length instructions in "
+                "the question. Keep the answer "
                 "concise and readable: use a short paragraph for a direct question "
                 "or numbered steps for a process. Do not add examples or a preamble. "
                 "Return only the answer; do not include analysis, reasoning, a "

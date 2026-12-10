@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { LEGAL_TOPICS } from "../../constants/legalTopics";
 import { useTTS } from "../../hooks/useTTS";
+import useLang from "../../hooks/useLang";
 
 // Map icon name strings (from legalTopics.js) to lucide components
 const ICON_MAP = {
@@ -37,18 +38,29 @@ export default function Sidebar({ onTopicChange }) {
   const [activeTopic, setActiveTopic] = useState("rti");
   const navigate = useNavigate();
   const { speak } = useTTS();
+  const { isHindi, t } = useLang();
 
   function handleTopicSelect(topic) {
     setActiveTopic(topic.id);
     onTopicChange?.(topic.id);
-    speak(`${topic.labelEnglish} selected. ${topic.act}`);
+    speak(
+      t(
+        `${topic.labelHindi} चुना गया। ${topic.act}`,
+        `${topic.labelEnglish} selected. ${topic.act}`
+      )
+    );
     navigate(`/topics/${topic.id}`);
   }
 
   function handleHelplineClick() {
     speak(
-      "National Legal Services helpline number is 1516. This is a toll free number available 24 hours."
+      t(
+        "राष्ट्रीय विधिक सेवा हेल्पलाइन नंबर 1516 पर कॉल किया जा रहा है। यह 24 घंटे उपलब्ध निःशुल्क नंबर है।",
+        "Calling National Legal Services helpline number 1516. This is a toll free number available 24 hours."
+      )
     );
+    // Launch the device dialer for 1516.
+    window.open("tel:1516", "_self");
   }
 
   return (
@@ -83,12 +95,8 @@ export default function Sidebar({ onTopicChange }) {
         }}
       >
         <span className="devanagari" style={{ fontFamily: "'Noto Sans Devanagari', sans-serif" }}>
-          कानूनी विषय
+          {t("कानूनी विषय", "Legal Topics")}
         </span>
-        {" "}
-        <span aria-hidden="true" style={{ opacity: 0.5 }}>/</span>
-        {" "}
-        Legal Topics
       </div>
 
       {/* ── Topic list ── */}
@@ -113,7 +121,7 @@ export default function Sidebar({ onTopicChange }) {
                 <button
                   type="button"
                   role="menuitem"
-                  aria-label={`${topic.labelEnglish} — ${topic.act}`}
+                  aria-label={t(`${topic.labelHindi} — ${topic.act}`, `${topic.labelEnglish} — ${topic.act}`)}
                   aria-current={isActive ? "true" : undefined}
                   onClick={() => handleTopicSelect(topic)}
                   style={{
@@ -172,12 +180,13 @@ export default function Sidebar({ onTopicChange }) {
 
                   {/* Labels */}
                   <span style={{ minWidth: 0, flex: 1 }}>
-                    {/* Hindi label */}
                     <span
-                      className="devanagari"
+                      className={isHindi ? "devanagari" : undefined}
                       style={{
                         display: "block",
-                        fontFamily: "'Noto Sans Devanagari', sans-serif",
+                        fontFamily: isHindi
+                          ? "'Noto Sans Devanagari', sans-serif"
+                          : "'Noto Sans', sans-serif",
                         fontSize: "14px",
                         fontWeight: isActive ? 600 : 400,
                         color: isActive ? "var(--navy)" : "var(--text-primary)",
@@ -188,23 +197,7 @@ export default function Sidebar({ onTopicChange }) {
                         textOverflow: "ellipsis",
                       }}
                     >
-                      {topic.labelHindi}
-                    </span>
-                    {/* English label */}
-                    <span
-                      style={{
-                        display: "block",
-                        fontFamily: "'Noto Sans', sans-serif",
-                        fontSize: "11px",
-                        color: "var(--text-muted)",
-                        lineHeight: 1.3,
-                        marginTop: "1px",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {topic.labelEnglish}
+                      {t(topic.labelHindi, topic.labelEnglish)}
                     </span>
                   </span>
 
@@ -244,7 +237,10 @@ export default function Sidebar({ onTopicChange }) {
         <button
           type="button"
           onClick={handleHelplineClick}
-          aria-label="National Legal Services helpline 1516 — toll free, 24 hours. Click to hear details."
+          aria-label={t(
+            "राष्ट्रीय विधिक सेवा हेल्पलाइन 1516 — निःशुल्क, 24 घंटे। 1516 पर कॉल करने के लिए क्लिक करें।",
+            "National Legal Services helpline 1516 — toll free, 24 hours. Click to call 1516."
+          )}
           style={{
             width: "100%",
             backgroundColor: "var(--navy)",
@@ -284,14 +280,16 @@ export default function Sidebar({ onTopicChange }) {
             <span
               className="devanagari"
               style={{
-                fontFamily: "'Noto Sans Devanagari', sans-serif",
+                fontFamily: isHindi
+                  ? "'Noto Sans Devanagari', sans-serif"
+                  : "'Noto Sans', sans-serif",
                 fontSize: "12px",
                 fontWeight: 500,
                 color: "rgba(255,255,255,0.85)",
                 lineHeight: 1.3,
               }}
             >
-              राष्ट्रीय विधिक सेवा
+              {t("राष्ट्रीय विधिक सेवा", "National Legal Services")}
             </span>
           </div>
 
@@ -319,7 +317,7 @@ export default function Sidebar({ onTopicChange }) {
               letterSpacing: "0.02em",
             }}
           >
-            Toll Free • 24x7
+            {t("निःशुल्क • 24x7", "Toll Free • 24x7")}
           </div>
         </button>
       </div>

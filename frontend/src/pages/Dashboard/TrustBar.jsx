@@ -1,4 +1,5 @@
 import { Building2, FileCheck, Scale, Shield } from "lucide-react";
+import useLang from "../../hooks/useLang";
 
 const TRUST_ITEMS = [
   { Icon: Building2, label: "NIC",        bg: "var(--navy-light)",  border: "var(--navy-border)",    color: "var(--navy)"    },
@@ -8,11 +9,15 @@ const TRUST_ITEMS = [
 ];
 
 export default function TrustBar() {
+  const { t } = useLang();
   return (
     <div
       id="trust-bar"
       role="complementary"
-      aria-label="Trusted Government of India systems powering Nyaya Sahayak"
+      aria-label={t(
+        "न्याय सहायक को संचालित करने वाली विश्वसनीय भारत सरकार प्रणालियाँ",
+        "Trusted Government of India systems powering Nyaya Sahayak"
+      )}
       style={{
         background:     "var(--bg-surface)",
         border:         "1px solid var(--border)",
@@ -33,10 +38,10 @@ export default function TrustBar() {
       {/* Left label */}
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span style={{ fontSize: 11, color: "var(--text-muted)", transition: "color 0.25s ease" }}>
-          Powered by
+          {t("द्वारा संचालित", "Powered by")}
         </span>
         <span style={{ fontSize: 12, color: "var(--navy)", fontWeight: 500, transition: "color 0.25s ease" }}>
-          trusted Government of India systems
+          {t("विश्वसनीय भारत सरकार प्रणालियाँ", "trusted Government of India systems")}
         </span>
       </div>
 
@@ -71,7 +76,7 @@ export default function TrustBar() {
 
       {/* Beta badge */}
       <span
-        aria-label="Version 1.0 Beta — Share Feedback"
+        aria-label={t("संस्करण 1.0 बीटा — प्रतिक्रिया साझा करें", "Version 1.0 Beta — Share Feedback")}
         style={{
           background:   "var(--saffron-light)",
           border:       "1px solid var(--saffron-border)",
@@ -84,7 +89,7 @@ export default function TrustBar() {
           transition:   "background 0.25s ease, color 0.25s ease",
         }}
       >
-        v1.0 Beta &bull; Share Feedback
+        v1.0 Beta &bull; {t("प्रतिक्रिया दें", "Share Feedback")}
       </span>
     </div>
   );

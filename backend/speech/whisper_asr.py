@@ -10,6 +10,13 @@ from typing import Any
 import httpx
 from dotenv import load_dotenv
 
+from backend.language import (
+    URDU_ARABIC_RE,
+    detect_text_language,
+    language_tags_for,
+    normalize_language_code,
+)
+
 
 GROQ_WHISPER_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 GROQ_WHISPER_MODEL = "whisper-large-v3"
@@ -36,9 +43,10 @@ class WhisperTranscriber:
             load_dotenv(BACKEND_ENV_PATH)
             groq_api_key = os.getenv("GROQ_API_KEY", "").strip() or None
         self._groq_api_key = groq_api_key
+        # Load Gemini key alongside Groq so Gemini can handle Hindi/Hinglish/English audio accurately.
         self._gemini_api_key = (
             os.getenv("GEMINI_API_KEY", "").strip() or None
-            if model is None and groq_api_key is None
+            if model is None
             else None
         )
 
@@ -71,8 +79,13 @@ class WhisperTranscriber:
                 "language_probability": float(info.language_probability),
             }
 
+        # Prefer Gemini when available because it separates Hindi (Devanagari), Hinglish, and English natively.
         if self._gemini_api_key:
-            return self._transcribe_gemini(audio_bytes)
+            try:
+                return self._transcribe_gemini(audio_bytes)
+            except SpeechTranscriptionError:
+                if not self._groq_api_key:
+                    raise
         if not self._groq_api_key:
             raise SpeechTranscriptionError(
                 "Neither GEMINI_API_KEY nor GROQ_API_KEY is configured in backend/.env."
@@ -88,6 +101,7 @@ class WhisperTranscriber:
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"gemini-2.5-flash:generateContent?key={self._gemini_api_key}"
         )
+        # Ask Gemini to transcribe and tag whether the speech is Hindi, English, or Hinglish.
         body = {
             "contents": [
                 {
@@ -95,10 +109,14 @@ class WhisperTranscriber:
                     "parts": [
                         {
                             "text": (
-                                "Transcribe this audio verbatim. The speaker may use "
-                                "Hindi, Hinglish (Hindi in Latin script), or Indian English "
+                                "Transcribe this audio verbatim. The speaker has an Indian accent "
+                                "and may use Hindi, Hinglish (Hindi mixed with English), or Indian English "
                                 "(for example about Indian law, RTI, FIR, etc.). "
-                                "Return ONLY the exact transcription text, nothing else."
+                                "NEVER use Urdu or Arabic script. Use Devanagari script for Hindi, "
+                                "and Latin/English script for Hinglish and English. "
+                                "Return a JSON object with two keys: "
+                                "\"text\" (the exact transcription) and "
+                                "\"language\" (one of \"hindi\", \"english\", or \"hinglish\")."
                             )
                         },
                         {
@@ -110,7 +128,11 @@ class WhisperTranscriber:
                     ],
                 }
             ],
-            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 512},
+            "generationConfig": {
+                "temperature": 0.0,
+                "maxOutputTokens": 512,
+                "responseMimeType": "application/json",
+            },
         }
         try:
             response = httpx.post(url, json=body, timeout=30.0)
@@ -125,57 +147,99 @@ class WhisperTranscriber:
             if candidates
             else []
         )
-        text = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+        raw_output = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+        if not raw_output:
+            raise SpeechTranscriptionError(
+                "No speech was detected. Try a clearer or longer recording."
+            )
+
+        # Parse the structured JSON tag; fall back to text-based detection if needed.
+        text = raw_output
+        model_language: str | None = None
+        try:
+            parsed = json.loads(raw_output)
+            if isinstance(parsed, dict) and isinstance(parsed.get("text"), str):
+                text = parsed["text"].strip()
+                model_language = normalize_language_code(parsed.get("language"))
+        except json.JSONDecodeError:
+            pass
+
         if not text:
             raise SpeechTranscriptionError(
                 "No speech was detected. Try a clearer or longer recording."
             )
-        detected_language = "hi" if DEVANAGARI_RE.search(text) else "en"
-        language_tags = self._language_tags(detected_language, text)
+        if URDU_ARABIC_RE.search(text):
+            raise SpeechTranscriptionError(
+                "Transcription returned unsupported script instead of Hindi Devanagari or English."
+            )
+
+        detected_language = detect_text_language(text, explicit_language=model_language)
+        language_tags, is_code_mixed = language_tags_for(detected_language, text)
         return {
             "text": text,
             "detected_language": detected_language,
             "language_tags": language_tags,
-            "is_code_mixed": "hi" in language_tags and "en" in language_tags,
+            "is_code_mixed": is_code_mixed,
             "language_probability": 1.0,
         }
+
+    def _request_groq(self, audio_bytes: bytes, force_hindi: bool = False) -> dict[str, Any]:
+        """Send audio to Groq Whisper; force language='hi' with a Devanagari prompt when retrying Urdu."""
+        data = {
+            "model": GROQ_WHISPER_MODEL,
+            "temperature": "0",
+            "response_format": "verbose_json",
+            "prompt": (
+                "भारतीय कानून, आरटीआई, एफआईआर के बारे में हिंदी में सवाल।"
+                if force_hindi
+                else "Indian legal question in Hindi or English."
+            ),
+        }
+        if force_hindi:
+            data["language"] = "hi"
+
+        response = httpx.post(
+            GROQ_WHISPER_URL,
+            headers={"Authorization": f"Bearer {self._groq_api_key}"},
+            files={"file": ("audio.webm", audio_bytes, "audio/webm")},
+            data=data,
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        return response.json()
 
     def _transcribe_groq(
         self,
         audio_bytes: bytes,
     ) -> dict[str, str | float | list[str] | bool]:
-        """Transcribe audio instantaneously using Groq's whisper-large-v3-turbo."""
+        """Transcribe audio instantaneously using Groq's whisper-large-v3."""
         try:
-            response = httpx.post(
-                GROQ_WHISPER_URL,
-                headers={"Authorization": f"Bearer {self._groq_api_key}"},
-                files={"file": ("audio.webm", audio_bytes, "audio/webm")},
-                data={
-                    "model": GROQ_WHISPER_MODEL,
-                    "language": "hi",
-                    "temperature": "0",
-                    "response_format": "verbose_json",
-                    "prompt": "RTI file kaise karte hain. Indian legal question in Hindi, Hinglish, or English.",
-                },
-                timeout=30.0,
-            )
-            response.raise_for_status()
-            payload = response.json()
+            payload = self._request_groq(audio_bytes, force_hindi=False)
+            text = str(payload.get("text", "")).strip()
+            raw_lang = str(payload.get("language") or "").strip().casefold()
+
+            # Whisper often mislabels Hindi as Urdu/Arabic script; retry with language='hi' for Devanagari.
+            if (
+                raw_lang in {"ur", "urdu", "ar", "arabic", "pa", "sd", "fa"}
+                or URDU_ARABIC_RE.search(text)
+            ):
+                payload = self._request_groq(audio_bytes, force_hindi=True)
+                text = str(payload.get("text", "")).strip()
         except (httpx.HTTPError, json.JSONDecodeError) as error:
             raise SpeechTranscriptionError(f"Groq transcription failed: {error}") from error
 
-        text = str(payload.get("text", "")).strip()
         if not text:
             raise SpeechTranscriptionError(
                 "No speech was detected. Try a clearer or longer recording."
             )
-        detected_language = str(payload.get("language") or "en")
-        language_tags = self._language_tags(detected_language, text)
+        # Classify Hindi, English, or code-switched Hinglish from the transcript text.
+        detected_language = detect_text_language(text)
+        language_tags, is_code_mixed = language_tags_for(detected_language, text)
         return {
             "text": text,
             "detected_language": detected_language,
             "language_tags": language_tags,
-            "is_code_mixed": "hi" in language_tags and "en" in language_tags,
+            "is_code_mixed": is_code_mixed,
             "language_probability": 1.0,
         }
 

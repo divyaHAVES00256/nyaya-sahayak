@@ -11,7 +11,6 @@ from transformers import AutoTokenizer
 from backend.retrieval.corpus import faq_passage, load_training_faqs
 from backend.training.mbert_dpr import SharedMbertDPR
 
-
 BASE_MODEL = "bert-base-multilingual-cased"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA = PROJECT_ROOT / "data" / "faqs.csv"

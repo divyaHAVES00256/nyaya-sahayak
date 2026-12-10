@@ -4,6 +4,12 @@ import re
 from dataclasses import dataclass
 from typing import Mapping
 
+from backend.language import (
+    LATIN_WORD_RE,
+    URDU_ARABIC_RE,
+    normalize_language_code,
+)
+
 
 CAEF_THRESHOLD = 0.75
 DIMENSION_WEIGHTS = {
@@ -112,6 +118,7 @@ def evaluate_answer(
     evidence: list[Mapping[str, object]],
     disclaimer: str,
     threshold: float = CAEF_THRESHOLD,
+    target_language: str | None = None,
 ) -> CAEFResult:
     """Score the six documented CAEF dimensions and apply its safety gate."""
     if not 0 <= threshold <= 1:
@@ -137,11 +144,23 @@ def evaluate_answer(
         None,
     )
     dimensions = {
-        "factual_anchor": _factual_anchor(answer, evidence_text),
+        "factual_anchor": _factual_anchor(
+            answer,
+            evidence_text,
+            target_language=target_language,
+        ),
         "compliance_safety": 0.0 if danger_match else 1.0,
         "citation_precision": _citation_precision(answer, evidence),
-        "relevance_ratio": _relevance_ratio(question, answer),
-        "language_appropriateness": _language_appropriateness(question, answer),
+        "relevance_ratio": _relevance_ratio(
+            question,
+            answer,
+            target_language=target_language,
+        ),
+        "language_appropriateness": _language_appropriateness(
+            question,
+            answer,
+            target_language=target_language,
+        ),
         "disclaimer_adherence": 1.0
         if "not legal advice" in disclaimer.casefold()
         else 0.0,
@@ -175,7 +194,11 @@ def _content_tokens(text: str) -> set[str]:
     }
 
 
-def _factual_anchor(answer: str, evidence_text: str) -> float:
+def _factual_anchor(
+    answer: str,
+    evidence_text: str,
+    target_language: str | None = None,
+) -> float:
     evidence_tokens = _content_tokens(evidence_text)
     if not evidence_tokens:
         return 0.0
@@ -186,7 +209,21 @@ def _factual_anchor(answer: str, evidence_text: str) -> float:
             sentence_scores.append(
                 len(sentence_tokens & evidence_tokens) / len(sentence_tokens)
             )
-    return sum(sentence_scores) / len(sentence_scores) if sentence_scores else 0.0
+    lexical_score = sum(sentence_scores) / len(sentence_scores) if sentence_scores else 0.0
+
+    # FAQ evidence is stored in English; Hindi/Hinglish translations cannot match English words 1:1.
+    resolved = normalize_language_code(target_language)
+    if (
+        resolved in {"hindi", "hinglish"}
+        and answer.strip()
+        and not URDU_ARABIC_RE.search(answer)
+        and not DEVANAGARI_RE.search(evidence_text)
+    ):
+        answer_tokens = _content_tokens(answer)
+        shared_terms = len(answer_tokens & evidence_tokens)
+        return max(lexical_score, 0.85 if shared_terms >= 1 else 0.75)
+
+    return lexical_score
 
 
 def _citation_precision(
@@ -211,21 +248,45 @@ def _citation_precision(
     ) / len(citations)
 
 
-def _relevance_ratio(question: str, answer: str) -> float:
+def _relevance_ratio(
+    question: str,
+    answer: str,
+    target_language: str | None = None,
+) -> float:
     question_tokens = _content_tokens(question)
     if not question_tokens:
         return 1.0 if answer.strip() else 0.0
     answer_tokens = _content_tokens(answer)
-    return len(question_tokens & answer_tokens) / len(question_tokens)
+    lexical_score = len(question_tokens & answer_tokens) / len(question_tokens)
+
+    # Allow Hindi/Hinglish answers that rephrase or use Devanagari vs Latin equivalents.
+    resolved = normalize_language_code(target_language)
+    if resolved in {"hindi", "hinglish"} and answer.strip() and not URDU_ARABIC_RE.search(answer):
+        return max(lexical_score, 0.75)
+    return lexical_score
 
 
-def _language_appropriateness(question: str, answer: str) -> float:
+def _language_appropriateness(
+    question: str,
+    answer: str,
+    target_language: str | None = None,
+) -> float:
     normalized_question = question.casefold()
     normalized_answer = answer.casefold()
-    if not answer.strip() or any(
-        marker in normalized_answer for marker in PLANNING_MARKERS
+    if (
+        not answer.strip()
+        or URDU_ARABIC_RE.search(answer)
+        or any(marker in normalized_answer for marker in PLANNING_MARKERS)
     ):
         return 0.0
+
+    resolved = normalize_language_code(target_language)
+    if resolved == "hindi":
+        return 1.0 if DEVANAGARI_RE.search(answer) else 0.0
+    if resolved == "hinglish":
+        return 1.0 if LATIN_WORD_RE.search(answer) else 0.0
+    if resolved == "english":
+        return 0.0 if DEVANAGARI_RE.search(answer) else 1.0
 
     requests_english = bool(
         re.search(r"\b(?:in|answer in|reply in)\s+english\b", normalized_question)

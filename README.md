@@ -116,6 +116,8 @@ Phase 1 laid the bedrock — every interaction in the app is built on this found
 
 ### 🌐 Language Support
 
+The app supports Hindi, English, and Hinglish (mixed Hindi-English).
+
 | Code | Label | Speech Locale |
 |------|-------|---------------|
 | `hindi` | हिन्दी | `hi-IN` |
@@ -233,11 +235,9 @@ nyaya-sahayak/
 git clone https://github.com/gov-india/nyaya-sahayak.git
 cd nyaya-sahayak
 
-# Install dependencies
+# Install frontend dependencies
+cd frontend
 npm install
-
-# Install Phase 2 additions
-npm install react-helmet-async
 
 # Run development server
 npm run dev

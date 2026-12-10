@@ -1,7 +1,8 @@
 // src/components/layout/GovHeader.jsx
-import { Volume2, VolumeX, Type, Sun, Moon } from "lucide-react";
+import { Volume2, VolumeX, Type, Sun, Moon, Languages } from "lucide-react";
 import useAccessibilityStore from "../../store/accessibilityStore";
 import { useTTS } from "../../hooks/useTTS";
+import useLang from "../../hooks/useLang";
 import ashokaEmblem from "../../assets/ashoka-emblem.svg";
 
 const FONT_SIZE_CYCLE = ["normal", "large", "xlarge"];
@@ -11,9 +12,10 @@ const NAV_TABS = [
   { id: "legal",     labelHindi: "कानूनी सहायता", labelEnglish: "Legal Help" },
   { id: "documents", labelHindi: "दस्तावेज़",      labelEnglish: "Documents"  },
   { id: "help",      labelHindi: "सहायता",         labelEnglish: "Help"       },
+  { id: "emergency", labelHindi: "आपातकालीन सहायता", labelEnglish: "Emergency" },
 ];
 
-export default function GovHeader({ activeTab = "home", onTabChange }) {
+export default function GovHeader({ activeTab = "home", onTabChange, headerRef }) {
   const {
     ttsEnabled,
     fontSize,
@@ -24,11 +26,12 @@ export default function GovHeader({ activeTab = "home", onTabChange }) {
   } = useAccessibilityStore();
 
   const { speak, stop } = useTTS();
+  const { isHindi, setLanguage, t } = useLang();
 
   function handleFontSizeCycle() {
     const next = FONT_SIZE_CYCLE[(FONT_SIZE_CYCLE.indexOf(fontSize) + 1) % FONT_SIZE_CYCLE.length];
     setFontSize(next);
-    speak(`Font size changed to ${next}`);
+    speak(t(`फ़ॉन्ट आकार ${next} हो गया`, `Font size changed to ${next}`));
   }
 
   function handleTtsToggle() {
@@ -37,16 +40,17 @@ export default function GovHeader({ activeTab = "home", onTabChange }) {
       window.speechSynthesis?.cancel();
     }
     toggleTTS();
-    if (!ttsEnabled) setTimeout(() => speak("Text to speech enabled"), 100);
+    if (!ttsEnabled) setTimeout(() => speak(t("टेक्स्ट टू स्पीच चालू", "Text to speech enabled")), 100);
   }
 
   function handleDarkModeToggle() {
     toggleDarkMode();
-    speak(darkMode ? "Light mode enabled" : "Dark mode enabled");
+    speak(t(darkMode ? "लाइट मोड चालू" : "डार्क मोड चालू", darkMode ? "Light mode enabled" : "Dark mode enabled"));
   }
 
   return (
     <header
+      ref={headerRef}
       role="banner"
       style={{
         position: "fixed",
@@ -109,6 +113,51 @@ export default function GovHeader({ activeTab = "home", onTabChange }) {
           aria-label="Accessibility controls"
           style={{ display: "flex", gap: "8px", alignItems: "center" }}
         >
+          {/* Language switch */}
+          <div
+            role="group"
+            aria-label={t("पृष्ठ भाषा चुनें", "Select page language")}
+            style={{
+              display: "inline-flex",
+              alignItems: "stretch",
+              height: "36px",
+              border: "1px solid var(--border)",
+              borderRadius: "6px",
+              overflow: "hidden",
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                padding: "0 8px",
+                color: "var(--text-muted)",
+                backgroundColor: "var(--bg-surface-2)",
+              }}
+            >
+              <Languages size={16} />
+            </span>
+            <button
+              type="button"
+              onClick={() => setLanguage("hindi")}
+              aria-pressed={isHindi}
+              aria-label="हिंदी में देखें"
+              style={langBtnStyle(isHindi)}
+            >
+              हिंदी
+            </button>
+            <button
+              type="button"
+              onClick={() => setLanguage("english")}
+              aria-pressed={!isHindi}
+              aria-label="View in English"
+              style={langBtnStyle(!isHindi)}
+            >
+              English
+            </button>
+          </div>
+
           {/* TTS toggle */}
           <button
             type="button"
@@ -211,7 +260,7 @@ export default function GovHeader({ activeTab = "home", onTabChange }) {
                   onBlur={(e) => { e.currentTarget.style.outline = "none"; }}
                 >
                   <span style={{ fontFamily: "'Noto Sans', sans-serif", fontSize: "14px", fontWeight: 600 }}>
-                  {tab.labelEnglish}
+                  {t(tab.labelHindi, tab.labelEnglish)}
                 </span>
                 </button>
               );
@@ -220,7 +269,7 @@ export default function GovHeader({ activeTab = "home", onTabChange }) {
 
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <span style={{ color: "#ffffff", fontSize: "12px", letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.82 }}>
-              National Legal Aid Portal
+              {t("राष्ट्रीय विधिक सहायता पोर्टल", "National Legal Aid Portal")}
             </span>
             <span
               aria-hidden="true"
@@ -271,6 +320,21 @@ function utilBtnStyle(isActive) {
     transition:      "background 0.15s, border-color 0.15s",
     outline:         "none",
     flexShrink:      0,
+  };
+}
+
+function langBtnStyle(active) {
+  return {
+    border: "none",
+    height: "100%",
+    padding: "0 12px",
+    cursor: "pointer",
+    fontSize: "12px",
+    fontWeight: 600,
+    fontFamily: "'Noto Sans', sans-serif",
+    backgroundColor: active ? "var(--navy)" : "transparent",
+    color: active ? "#ffffff" : "var(--text-secondary)",
+    transition: "background-color 0.15s, color 0.15s",
   };
 }
 

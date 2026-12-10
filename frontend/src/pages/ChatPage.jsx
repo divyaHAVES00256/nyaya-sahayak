@@ -5,6 +5,7 @@ import PageShell from "../components/layout/PageShell";
 import { useSTT } from "../hooks/useSTT";
 import { useTTS } from "../hooks/useTTS";
 import useAccessibilityStore from "../store/accessibilityStore";
+import useLang from "../hooks/useLang";
 import { answerLegalQuestion } from "../services/legalSearch";
 
 const FONT_CYCLE = ["normal", "large", "xlarge"];
@@ -22,12 +23,13 @@ export default function ChatPage({
   const [assistantTyping, setAssistantTyping] = useState(false);
   const [rightTab, setRightTab] = useState("document");
   const [uploadedDocName, setUploadedDocName] = useState("");
-  const messagesEndRef = useRef(null);
+  const chatStreamRef = useRef(null);
   const fileInputRef = useRef(null);
   const sentPendingRef = useRef("");
   const navigate = useNavigate();
-  const { fontSize, setFontSize, darkMode, toggleDarkMode, ttsSpeed, setTtsSpeed } =
+  const { fontSize, setFontSize, darkMode, toggleDarkMode, ttsSpeed, setTTSSpeed } =
     useAccessibilityStore();
+  const { isHindi, t } = useLang();
   const { speak, stop: stopSpeaking, isSpeaking } = useTTS();
   const {
     startListening,
@@ -35,6 +37,8 @@ export default function ChatPage({
     isListening,
     isTranscribing,
     languageTag,
+    detectedLanguage,
+    clearDetectedLanguage,
     isSupported,
     errorMessage: voiceError,
   } = useSTT(setDraft);
@@ -45,7 +49,8 @@ export default function ChatPage({
   );
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const stream = chatStreamRef.current;
+    if (stream) stream.scrollTop = stream.scrollHeight;
   }, [visibleHistory, assistantTyping]);
 
   const submitQuestion = useCallback(
@@ -58,15 +63,16 @@ export default function ChatPage({
       setAssistantTyping(true);
 
       try {
-        // Retrieval evidence goes to OpenRouter's free model router when configured.
-        const response = await answerLegalQuestion(trimmed);
+        // Send the voice-detected language tag (if any) and clear it for the next turn.
+        const response = await answerLegalQuestion(trimmed, detectedLanguage || null);
+        clearDetectedLanguage();
         const sourceText = response.sources
           .map((source) => [source.cited_act, source.cited_sections].filter(Boolean).join(", "))
           .filter((source) => source.trim() !== "" && source.trim() !== ":")
           .join("\n");
         const answerText = [
           response.answer,
-          sourceText ? `Source: ${sourceText}` : "",
+          sourceText ? t(`स्रोत: ${sourceText}`, `Source: ${sourceText}`) : "",
           response.notice,
         ]
           .filter(Boolean)
@@ -76,13 +82,19 @@ export default function ChatPage({
           role: "assistant",
           text: answerText,
         });
-        // Read the same answer shown on screen; useTTS respects the user's TTS setting.
-        speak(answerText);
+        // Speak the answer using the voice matching the detected response language.
+        speak(answerText, response.language);
       } catch (error) {
         const isNetworkError = error instanceof TypeError;
         const errorText = isNetworkError
-          ? "I couldn't reach the backend server. Make sure it is running, then try again."
-          : `I couldn't generate an answer: ${error.message}`;
+          ? t(
+              "मैं बैकएंड सर्वर से संपर्क नहीं कर सका। सुनिश्चित करें कि वह चल रहा है, फिर पुनः प्रयास करें।",
+              "I couldn't reach the backend server. Make sure it is running, then try again."
+            )
+          : t(
+              `मैं उत्तर नहीं बना सका: ${error.message}`,
+              `I couldn't generate an answer: ${error.message}`
+            );
         onSendMessage({
           role: "assistant",
           text: errorText,
@@ -91,7 +103,7 @@ export default function ChatPage({
         setAssistantTyping(false);
       }
     },
-    [assistantTyping, onSendMessage, speak]
+    [assistantTyping, clearDetectedLanguage, detectedLanguage, onSendMessage, speak, t]
   );
 
   useEffect(() => {
@@ -122,37 +134,62 @@ export default function ChatPage({
       const reader = new FileReader();
       reader.onload = () => {
         const snippet = String(reader.result || "").slice(0, 600).trim();
-        setDraft((prev) => prev || `Please explain this document (${file.name}): ${snippet}`);
+        setDraft(
+          (prev) =>
+            prev ||
+            t(
+              `कृपया इस दस्तावेज़ को समझाएँ (${file.name}): ${snippet}`,
+              `Please explain this document (${file.name}): ${snippet}`
+            )
+        );
       };
       reader.readAsText(file);
     } else {
-      setDraft((prev) => prev || `I uploaded "${file.name}". What legal steps apply to this document?`);
+      setDraft(
+        (prev) =>
+          prev ||
+          t(
+            `मैंने "${file.name}" अपलोड किया है। इस दस्तावेज़ पर कौन-से कानूनी कदम लागू होते हैं?`,
+            `I uploaded "${file.name}". What legal steps apply to this document?`
+          )
+      );
     }
     event.target.value = "";
   }
 
   function handleEmergency() {
-    const msg =
+    const msg = t(
+      "आपातकालीन कानूनी एवं सहायता हेल्पलाइन:\n" +
+        "• NALSA निःशुल्क विधिक सहायता: 1516 (24x7 निःशुल्क)\n" +
+        "• पुलिस / आपातकाल: 112\n" +
+        "• महिला हेल्पलाइन: 1091\n" +
+        "• साइबर अपराध हेल्पलाइन: 1930",
       "Emergency Legal & Support Helplines:\n" +
-      "• NALSA Free Legal Aid: 1516 (24x7 Toll Free)\n" +
-      "• Police / Emergency: 112\n" +
-      "• Women Helpline: 1091\n" +
-      "• Cyber Crime Helpline: 1930";
+        "• NALSA Free Legal Aid: 1516 (24x7 Toll Free)\n" +
+        "• Police / Emergency: 112\n" +
+        "• Women Helpline: 1091\n" +
+        "• Cyber Crime Helpline: 1930"
+    );
     onSendMessage({ role: "assistant", text: msg });
-    speak(msg);
+    speak(msg, isHindi ? "hindi" : "english");
   }
 
   return (
-    <PageShell showSidebar={false} activeTab={activeTab} onTabChange={onTabChange}>
-      <div style={{ minHeight: "calc(100vh - 120px)", backgroundColor: "#081327", color: "#f8fbff", padding: "24px 24px 40px" }}>
+    <PageShell showSidebar={false} activeTab={activeTab} onTabChange={onTabChange} flush>
+      <div style={{ minHeight: "calc(100vh - var(--header-height, 138px))", backgroundColor: "#081327", color: "#f8fbff", padding: "24px 24px 40px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", flexWrap: "wrap", marginBottom: "24px" }}>
           <div style={{ maxWidth: 760 }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginBottom: 12, color: "#9fb7f2", fontSize: 12, letterSpacing: "0.12em", textTransform: "uppercase" }}>
-              <Sparkles size={14} /> Chat Hub
+              <Sparkles size={14} /> {t("चैट हब", "Chat Hub")}
             </div>
-            <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 700, lineHeight: 1.1 }}>नमस्ते — आपकी क्या सहायता कर सकता हूँ?</h1>
+            <h1 style={{ margin: 0, fontSize: "32px", fontWeight: 700, lineHeight: 1.1 }}>
+              {t("नमस्ते — आपकी क्या सहायता कर सकता हूँ?", "Namaste — how can I help you?")}
+            </h1>
             <p style={{ margin: "16px 0 0", color: "rgba(248,251,255,0.75)", fontSize: 15, maxWidth: 680, lineHeight: 1.75 }}>
-              Ask anything about Indian law in Hindi, English, or Hinglish. Every answer is spoken aloud — no reading required.
+              {t(
+                "भारतीय कानून के बारे में हिंदी, अंग्रेज़ी या हिंग्लिश में कुछ भी पूछें। हर उत्तर ज़ोर से सुनाया जाता है — पढ़ने की आवश्यकता नहीं।",
+                "Ask anything about Indian law in Hindi, English, or Hinglish. Every answer is spoken aloud — no reading required."
+              )}
             </p>
           </div>
 
@@ -170,7 +207,11 @@ export default function ChatPage({
                 fontSize: 13,
               }}
             >
-              A+ {fontSize === "normal" ? "Large Text" : fontSize === "large" ? "XL Text" : "Normal Text"}
+              A+ {fontSize === "normal"
+                ? t("बड़ा टेक्स्ट", "Large Text")
+                : fontSize === "large"
+                  ? t("अतिरिक्त बड़ा टेक्स्ट", "XL Text")
+                  : t("सामान्य टेक्स्ट", "Normal Text")}
             </button>
             <button
               type="button"
@@ -185,7 +226,7 @@ export default function ChatPage({
                 fontSize: 13,
               }}
             >
-              {darkMode ? "Light" : "Dark"}
+              {darkMode ? t("लाइट", "Light") : t("डार्क", "Dark")}
             </button>
             <div
               style={{
@@ -198,15 +239,15 @@ export default function ChatPage({
                 backgroundColor: "rgba(255,255,255,0.06)",
               }}
             >
-              <span style={{ fontSize: 12, color: "rgba(248,251,255,0.75)", minWidth: 60 }}>Speech rate</span>
+              <span style={{ fontSize: 12, color: "rgba(248,251,255,0.75)", minWidth: 60 }}>{t("बोलने की गति", "Speech rate")}</span>
               <input
                 type="range"
                 min="0.6"
                 max="1.4"
                 step="0.05"
                 value={ttsSpeed}
-                onChange={(e) => setTtsSpeed(parseFloat(e.target.value))}
-                aria-label="Speech rate"
+                onChange={(e) => setTTSSpeed(parseFloat(e.target.value))}
+                aria-label={t("बोलने की गति", "Speech rate")}
                 style={{ width: 120 }}
               />
               <span style={{ fontSize: 12, color: "rgba(248,251,255,0.75)" }}>{ttsSpeed.toFixed(2)}x</span>
@@ -229,16 +270,17 @@ export default function ChatPage({
             >
               <div style={{ padding: "22px 24px 0 24px", display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
                 <div style={{ fontSize: 13, color: "rgba(248,251,255,0.72)", fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                  Chat Stream
+                  {t("चैट स्ट्रीम", "Chat Stream")}
                 </div>
                 {(assistantTyping || isTranscribing) && (
                   <div style={{ color: "#8bd2ff", fontSize: 13, padding: "6px 12px", borderRadius: 999, backgroundColor: "rgba(77, 136, 211, 0.18)" }}>
-                  {isTranscribing ? "Transcribing audio..." : "Searching FAQs..."}
+                  {isTranscribing ? t("ऑडियो ट्रांसक्राइब हो रहा है...", "Transcribing audio...") : t("FAQ खोजे जा रहे हैं...", "Searching FAQs...")}
                   </div>
                 )}
               </div>
 
               <div
+                ref={chatStreamRef}
                 style={{
                   flex: 1,
                   overflowY: "auto",
@@ -267,7 +309,6 @@ export default function ChatPage({
                     {message.text}
                   </div>
                 ))}
-                <div ref={messagesEndRef} />
               </div>
 
               <form
@@ -281,10 +322,13 @@ export default function ChatPage({
                 }}
               >
                 <input
-                  aria-label="Ask a legal question"
+                  aria-label={t("कानूनी सवाल पूछें", "Ask a legal question")}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
-                  placeholder="अपना कानूनी सवाल लिखें... / Type your legal question here..."
+                  placeholder={t(
+                    "अपना कानूनी सवाल लिखें...",
+                    "Type your legal question here..."
+                  )}
                   style={{
                     flex: 1,
                     border: "none",
@@ -314,7 +358,7 @@ export default function ChatPage({
                     opacity: assistantTyping ? 0.7 : 1,
                   }}
                 >
-                  {assistantTyping ? "Searching..." : "Send"}
+                  {assistantTyping ? t("खोज रहे हैं...", "Searching...") : t("भेजें", "Send")}
                   <Send size={16} aria-hidden="true" />
                 </button>
               </form>
@@ -327,10 +371,10 @@ export default function ChatPage({
                 disabled={!isSupported || assistantTyping || isTranscribing}
                 aria-label={
                   !isSupported
-                    ? "Voice input is not supported in this browser"
+                    ? t("इस ब्राउज़र में वॉइस इनपुट समर्थित नहीं है", "Voice input is not supported in this browser")
                     : isListening
-                      ? "Stop voice input"
-                      : "Start voice input"
+                      ? t("वॉइस इनपुट रोकें", "Stop voice input")
+                      : t("वॉइस इनपुट शुरू करें", "Start voice input")
                 }
                 aria-pressed={isListening}
                 style={{
@@ -342,12 +386,12 @@ export default function ChatPage({
               >
                 <Mic size={16} />
                 {!isSupported
-                  ? "Voice Unavailable"
+                  ? t("वॉइस उपलब्ध नहीं", "Voice Unavailable")
                   : isTranscribing
-                    ? "Transcribing..."
+                    ? t("ट्रांसक्राइब हो रहा है...", "Transcribing...")
                     : isListening
-                      ? "Stop Recording"
-                      : "Ask by Voice"}
+                      ? t("रिकॉर्डिंग रोकें", "Stop Recording")
+                      : t("आवाज़ से पूछें", "Ask by Voice")}
               </button>
               <input
                 ref={fileInputRef}
@@ -361,14 +405,14 @@ export default function ChatPage({
                 onClick={() => fileInputRef.current?.click()}
                 style={buttonChunkStyle}
               >
-                <UploadCloud size={16} /> Upload Doc
+                <UploadCloud size={16} /> {t("दस्तावेज़ अपलोड करें", "Upload Doc")}
               </button>
               <button
                 type="button"
                 onClick={() => setRightTab("human")}
                 style={buttonChunkStyle}
               >
-                <Users size={16} /> Human Help
+                <Users size={16} /> {t("मानव सहायता", "Human Help")}
               </button>
             </div>
             <p
@@ -382,14 +426,29 @@ export default function ChatPage({
             >
               {voiceError ||
                 (isListening
-                  ? "Recording until you press Stop. Short pauses are fine; review the transcript before sending."
+                  ? t(
+                      "जब तक आप रोकें नहीं दबाते, रिकॉर्डिंग चलेगी। छोटे विराम ठीक हैं; भेजने से पहले ट्रांसक्रिप्ट जाँच लें।",
+                      "Recording until you press Stop. Short pauses are fine; review the transcript before sending."
+                    )
                   : isTranscribing
-                    ? "Whisper large-v3 is transcribing your recording on the backend. The first run may download the model."
+                    ? t(
+                        "Whisper large-v3 बैकएंड पर आपकी रिकॉर्डिंग को ट्रांसक्राइब कर रहा है। पहली बार मॉडल डाउनलोड हो सकता है।",
+                        "Whisper large-v3 is transcribing your recording on the backend. The first run may download the model."
+                      )
                     : languageTag
-                      ? `Detected transcript language tag(s): ${languageTag.replace("+", " + ")}. Review the transcript before sending.`
+                      ? t(
+                          `पहचाने गए ट्रांसक्रिप्ट भाषा टैग: ${languageTag.replace("+", " + ")}। भेजने से पहले ट्रांसक्रिप्ट जाँच लें।`,
+                          `Detected transcript language tag(s): ${languageTag.replace("+", " + ")}. Review the transcript before sending.`
+                        )
                     : isSupported
-                      ? "Voice input is transcribed by Whisper large-v3. Hindi-English mixed-script speech receives both language tags."
-                      : "Voice input is unavailable in this browser. You can type your question instead.")}
+                      ? t(
+                          "वॉइस इनपुट Whisper large-v3 द्वारा ट्रांसक्राइब किया जाता है। हिंदी-अंग्रेज़ी मिश्रित भाषण को दोनों भाषा टैग मिलते हैं।",
+                          "Voice input is transcribed by Whisper large-v3. Hindi-English mixed-script speech receives both language tags."
+                        )
+                      : t(
+                          "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। आप अपना सवाल टाइप कर सकते हैं।",
+                          "Voice input is unavailable in this browser. You can type your question instead."
+                        ))}
             </p>
           </div>
 
@@ -401,24 +460,29 @@ export default function ChatPage({
                   onClick={() => setRightTab("document")}
                   style={tabButtonStyle(rightTab === "document")}
                 >
-                  <FileText size={16} /> Document
+                  <FileText size={16} /> {t("दस्तावेज़", "Document")}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRightTab("human")}
                   style={tabButtonStyle(rightTab === "human")}
                 >
-                  <Users size={16} /> Human Help
+                  <Users size={16} /> {t("मानव सहायता", "Human Help")}
                 </button>
               </div>
               {rightTab === "document" ? (
                 <div style={{ color: "rgba(248,251,255,0.78)", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Upload a legal document (PDF or image).</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>
+                      {t("कानूनी दस्तावेज़ अपलोड करें (PDF या छवि)।", "Upload a legal document (PDF or image).")}
+                    </div>
                     <div style={{ fontSize: 13, color: "rgba(248,251,255,0.62)", lineHeight: 1.7 }}>
                       {uploadedDocName
-                        ? `Attached: ${uploadedDocName}. Ask your question in the chat box.`
-                        : "I will read it and answer your questions."}
+                        ? t(
+                            `संलग्न: ${uploadedDocName}। चैट बॉक्स में अपना सवाल पूछें।`,
+                            `Attached: ${uploadedDocName}. Ask your question in the chat box.`
+                          )
+                        : t("मैं इसे पढ़कर आपके सवालों का जवाब दूँगा।", "I will read it and answer your questions.")}
                     </div>
                   </div>
                   <button
@@ -426,15 +490,17 @@ export default function ChatPage({
                     onClick={() => fileInputRef.current?.click()}
                     style={panelButtonStyle}
                   >
-                    Upload File
+                    {t("फ़ाइल अपलोड करें", "Upload File")}
                   </button>
                 </div>
               ) : (
                 <div style={{ color: "rgba(248,251,255,0.78)", minHeight: 220, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Get help from a trained legal support person.</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>
+                      {t("प्रशिक्षित कानूनी सहायता कर्मी से सहायता लें।", "Get help from a trained legal support person.")}
+                    </div>
                     <div style={{ fontSize: 13, color: "rgba(248,251,255,0.62)", lineHeight: 1.7 }}>
-                      Connect to human guidance for more complex questions.
+                      {t("अधिक जटिल सवालों के लिए मानव मार्गदर्शन से जुड़ें।", "Connect to human guidance for more complex questions.")}
                     </div>
                   </div>
                   <button
@@ -442,7 +508,7 @@ export default function ChatPage({
                     onClick={() => navigate("/legal-aid")}
                     style={panelButtonStyle}
                   >
-                    Request Support
+                    {t("सहायता का अनुरोध करें", "Request Support")}
                   </button>
                 </div>
               )}
@@ -450,7 +516,7 @@ export default function ChatPage({
 
             <div style={{ borderRadius: 24, backgroundColor: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.10)", padding: "18px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>Quick actions</div>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>{t("त्वरित क्रियाएँ", "Quick actions")}</div>
                 <button
                   type="button"
                   onClick={() => onClearChat?.()}
@@ -464,12 +530,12 @@ export default function ChatPage({
                     fontSize: 12,
                   }}
                 >
-                  Clear
+                  {t("साफ़ करें", "Clear")}
                 </button>
               </div>
               <div style={{ display: "grid", gap: 12 }}>
-                <button type="button" onClick={() => onClearChat?.()} style={panelButtonStyle}>New Chat</button>
-                <button type="button" onClick={handleEmergency} style={panelButtonStyle}>Emergency</button>
+                <button type="button" onClick={() => onClearChat?.()} style={panelButtonStyle}>{t("नई चैट", "New Chat")}</button>
+                <button type="button" onClick={handleEmergency} style={panelButtonStyle}>{t("आपातकाल", "Emergency")}</button>
                 <button
                   type="button"
                   style={{
@@ -480,7 +546,7 @@ export default function ChatPage({
                   onClick={stopSpeaking}
                   disabled={!isSpeaking}
                 >
-                  Stop Speaking
+                  {t("बोलना रोकें", "Stop Speaking")}
                 </button>
               </div>
             </div>

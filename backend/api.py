@@ -1,5 +1,6 @@
 """HTTP API for searching the FAQ training data."""
 
+import inspect
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -12,7 +13,9 @@ from backend.generation.gemini import load_gemini_generator_from_env
 from backend.generation.openrouter import (
     GenerationError,
     UnusableAnswerError,
+    load_generator_from_env,
 )
+from backend.language import SupportedLanguage, detect_text_language
 from backend.retrieval.pipeline import HybridFAQRetriever
 from backend.safety.caef import CAEFResult, evaluate_answer
 from backend.speech.whisper_asr import SpeechTranscriptionError, WhisperTranscriber
@@ -79,6 +82,8 @@ class AnswerRequest(BaseModel):
 
     question: str = Field(min_length=1, max_length=2000)
     limit: int = Field(default=5, ge=1, le=10)
+    # Optional language tag from voice transcription ("hindi", "english", or "hinglish").
+    language: str | None = Field(default=None, max_length=32)
 
 
 class FAQCandidate(BaseModel):
@@ -135,6 +140,7 @@ class AnswerResponse(BaseModel):
     sources: list[AnswerSource]
     generation_mode: Literal["free_model", "retrieved_faq", "safety_blocked"]
     model_used: str | None = None
+    language: SupportedLanguage = "english"
     notice: str
     safety: CAEFReport
 
@@ -156,6 +162,19 @@ class HealthResponse(BaseModel):
     indexed_faqs: int
 
 
+def _call_generator(
+    generator: AnswerGenerator,
+    question: str,
+    evidence: list[dict[str, str | float]],
+    target_language: SupportedLanguage,
+) -> str:
+    """Pass target_language to generators that accept it, while keeping test fakes compatible."""
+    params = inspect.signature(generator.generate).parameters
+    if "language" in params:
+        return generator.generate(question, evidence, language=target_language)  # type: ignore[call-arg]
+    return generator.generate(question, evidence)
+
+
 def create_app(
     retriever: HybridFAQRetriever | None = None,
     generator: AnswerGenerator | None = None,
@@ -164,7 +183,13 @@ def create_app(
 ) -> FastAPI:
     """Create the API and load retrieval, generation, and speech services once."""
     faq_retriever = retriever or HybridFAQRetriever(FAQ_CSV)
-    answer_generator = generator or load_gemini_generator_from_env()
+    gemini_generator = load_gemini_generator_from_env()
+    openrouter_generator = load_generator_from_env()
+    # Prefer Gemini when configured; otherwise use OpenRouter if available.
+    answer_generator = generator or gemini_generator or openrouter_generator
+    resolved_fallback = fallback_generator or (
+        openrouter_generator if generator is None and gemini_generator is not None else None
+    )
     speech_transcriber = transcriber or WhisperTranscriber()
     app = FastAPI(
         title="Nyaya Sahayak FAQ Search",
@@ -182,7 +207,7 @@ def create_app(
     )
     app.state.retriever = faq_retriever
     app.state.answer_generator = answer_generator
-    app.state.fallback_generator = fallback_generator
+    app.state.fallback_generator = resolved_fallback
     app.state.transcriber = speech_transcriber
 
     @app.get("/health", response_model=HealthResponse)
@@ -248,17 +273,37 @@ def create_app(
                 detail="Question must contain at least one non-space character.",
             )
 
+        # Determine whether to reply in Hindi, English, or Hinglish.
+        target_language = detect_text_language(
+            request.question,
+            explicit_language=request.language,
+        )
+
         normalized = request.question.strip().lower().rstrip("!.?")
         if normalized in {"hi", "hello", "hey", "namaste", "नमस्ते", "good morning", "good evening"}:
-            return AnswerResponse(
-                question=request.question,
-                answer=(
+            greeting_by_language = {
+                "hindi": (
+                    "नमस्ते! मैं न्याय सहायक हूँ। आप मुझसे भारतीय कानून से जुड़ा कोई भी सवाल "
+                    "(जैसे RTI, FIR, उपभोक्ता अधिकार, संपत्ति, श्रम, या दिव्यांग अधिकार) "
+                    "हिंदी, English या Hinglish में पूछ सकते हैं।"
+                ),
+                "hinglish": (
+                    "Namaste! Main Nyaya Sahayak hoon. Aap mujhse Indian law ke baare mein "
+                    "koi bhi sawaal (jaise RTI, FIR, Consumer Rights, Property, Labour, ya "
+                    "Disability law) Hindi, English, ya Hinglish mein pooch sakte hain."
+                ),
+                "english": (
                     "Namaste! I am Nyaya Sahayak. Ask me any question about Indian law "
                     "(such as RTI, FIR, Consumer Rights, Property, Labour, Family, or Disability law) "
                     "in Hindi, English, or Hinglish."
                 ),
+            }
+            return AnswerResponse(
+                question=request.question,
+                answer=greeting_by_language[target_language],
                 sources=[],
                 generation_mode="retrieved_faq",
+                language=target_language,
                 notice=ANSWER_NOTICE,
                 safety=CAEFReport(
                     score=1.0,
@@ -308,25 +353,27 @@ def create_app(
                 app.state, "fallback_generator", None
             )
             try:
-                answer = configured_generator.generate(
+                answer = _call_generator(
+                    configured_generator,
                     request.question,
                     relevant_candidates,
+                    target_language,
                 )
             except (UnusableAnswerError, GenerationError) as primary_error:
                 if gemini_fallback is not None:
                     try:
-                        answer = gemini_fallback.generate(
+                        answer = _call_generator(
+                            gemini_fallback,
                             request.question,
                             relevant_candidates,
+                            target_language,
                         )
                     except (UnusableAnswerError, GenerationError):
                         pass
                     else:
                         generation_mode = "free_model"
                         model_used = getattr(gemini_fallback, "last_model", None)
-                if generation_mode is None if False else not model_used and isinstance(
-                    primary_error, UnusableAnswerError
-                ):
+                if not model_used and isinstance(primary_error, UnusableAnswerError):
                     if not candidates:
                         raise HTTPException(
                             status_code=502,
@@ -362,6 +409,7 @@ def create_app(
             answer=answer,
             evidence=candidates[:1],
             disclaimer=notice,
+            target_language=target_language,
         )
         if not safety_result.passed:
             is_unsafe = safety_result.dimensions.get("compliance_safety", 1.0) == 0.0
@@ -372,6 +420,7 @@ def create_app(
                     sources=sources[:1],
                     generation_mode="retrieved_faq",
                     model_used=model_used,
+                    language=target_language,
                     notice=FAQ_ANSWER_NOTICE,
                     safety=CAEFReport(
                         score=safety_result.score,
@@ -386,6 +435,7 @@ def create_app(
                 answer=SAFETY_BLOCK_ANSWER,
                 sources=[],
                 generation_mode="safety_blocked",
+                language=target_language,
                 notice=SAFETY_BLOCK_NOTICE,
                 safety=CAEFReport(
                     score=safety_result.score,
@@ -401,6 +451,7 @@ def create_app(
             sources=sources[:1],
             generation_mode=generation_mode,
             model_used=model_used,
+            language=target_language,
             notice=notice,
             safety=CAEFReport(
                 score=safety_result.score,

@@ -1,6 +1,8 @@
 import { MessageCircle, Grid, FileText, Home, Shield } from "lucide-react";
+import useLang from "../../hooks/useLang";
 
 export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) {
+  const { t } = useLang();
   return (
     <div
       style={{
@@ -51,7 +53,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             color:        "white",
           }}
         >
-          🇮🇳&nbsp; भारत सरकार की पहल &bull; Government of India Initiative
+          {t("🇮🇳 भारत सरकार की पहल", "🇮🇳 Government of India Initiative")}
         </span>
 
         {/* Heading */}
@@ -65,7 +67,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             lineHeight: 1.2,
           }}
         >
-          न्याय सहायक
+          {t("न्याय सहायक", "Nyaya Sahayak")}
         </p>
         <p
           style={{
@@ -75,7 +77,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             margin:     "4px 0 0",
           }}
         >
-          Your Legal Rights. Your Language.
+          {t("आपके कानूनी अधिकार। आपकी भाषा।", "Your Legal Rights. Your Language.")}
         </p>
 
         {/* Description */}
@@ -88,14 +90,16 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             margin:     "12px 0 0",
           }}
         >
-          Get free legal guidance in Hindi, English, or Hinglish. Built for
-          every Indian citizen — especially those who need it most.
+          {t(
+            "हिंदी, अंग्रेज़ी या हिंग्लिश में निःशुल्क कानूनी मार्गदर्शन पाएं। हर भारतीय नागरिक के लिए — विशेषकर उनके लिए जिन्हें इसकी सबसे अधिक आवश्यकता है।",
+            "Get free legal guidance in Hindi, English, or Hinglish. Built for every Indian citizen — especially those who need it most."
+          )}
         </p>
 
         {/* Buttons */}
         <div style={{ display: "flex", gap: 12, marginTop: 20, flexWrap: "wrap" }}>
           <button
-            aria-label="Start legal chat in your language"
+            aria-label={t("अपनी भाषा में कानूनी चैट शुरू करें", "Start legal chat in your language")}
             style={{
               display:      "inline-flex",
               alignItems:   "center",
@@ -118,7 +122,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             onClick={onStartChat}
           >
             <MessageCircle size={16} aria-hidden="true" />
-            चैट शुरू करें &bull; Start Chat
+            {t("चैट शुरू करें", "Start Chat")}
           </button>
 
           <button
@@ -144,7 +148,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
             onClick={onBrowseTopics}
           >
             <Grid size={16} aria-hidden="true" />
-            विषय देखें &bull; Browse Topics
+            {t("विषय देखें", "Browse Topics")}
           </button>
         </div>
       </div>
@@ -175,7 +179,9 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
           {/* AI status */}
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ width: 8, height: 8, background: "#4CAF50", borderRadius: "50%", flexShrink: 0 }} />
-            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", flex: 1 }}>AI Online</span>
+            <span style={{ fontSize: 11, color: "rgba(255,255,255,0.8)", flex: 1 }}>
+              {t("एआई ऑनलाइन", "AI Online")}
+            </span>
             <span className="hero-loading-dots">
               <span /><span /><span />
             </span>
@@ -184,9 +190,9 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
           {/* Query pills */}
           <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
             {[
-              { Icon: FileText, text: "RTI कैसे दाखिल करें?" },
-              { Icon: Home,     text: "Property dispute help" },
-              { Icon: Shield,   text: "FIR status kaise check karein?" },
+              { Icon: FileText, text: t("RTI कैसे दाखिल करें?", "How do I file an RTI?") },
+              { Icon: Home,     text: t("संपत्ति विवाद में सहायता", "Property dispute help") },
+              { Icon: Shield,   text: t("एफआईआर की स्थिति कैसे जाँचें?", "How do I check FIR status?") },
             ].map(({ Icon, text }) => (
               <button
                 key={text}
@@ -230,7 +236,7 @@ export default function HeroBanner({ onBrowseTopics, onStartChat, onQuickAsk }) 
               textAlign:    "center",
             }}
           >
-            🎙️ Tap mic to speak your question
+            🎙️ {t("अपना सवाल बोलने के लिए माइक दबाएँ", "Tap mic to speak your question")}
           </button>
         </div>
       </div>

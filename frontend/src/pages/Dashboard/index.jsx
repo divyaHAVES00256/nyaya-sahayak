@@ -10,9 +10,11 @@ import LegalTopicsGrid from "./LegalTopicsGrid";
 import HowItWorks from "./HowItWorks";
 import TrustBar from "./TrustBar";
 import { useTTS } from "../../hooks/useTTS";
+import useLang from "../../hooks/useLang";
 
 export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuickAsk }) {
   const { speak } = useTTS();
+  const { isHindi, t } = useLang();
   const navigate = useNavigate();
   const [quickDraft, setQuickDraft] = useState("");
 
@@ -30,13 +32,15 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
   useEffect(() => {
     const t = setTimeout(() => {
       speak(
-        "Namaste. Nyaya Sahayak dashboard has loaded. " +
-        "8 legal topics are available. " +
-        "Press Tab to navigate or use the Start Chat button to begin."
+        isHindi
+          ? "नमस्ते। न्याय सहायक डैशबोर्ड लोड हो गया है। आठ कानूनी विषय उपलब्ध हैं। आगे बढ़ने के लिए टैब दबाएँ या चैट शुरू करें बटन का उपयोग करें।"
+          : "Namaste. Nyaya Sahayak dashboard has loaded. " +
+              "8 legal topics are available. " +
+              "Press Tab to navigate or use the Start Chat button to begin."
       );
     }, 800);
     return () => clearTimeout(t);
-  }, [speak]);
+  }, [speak, isHindi]);
 
   return (
     <PageShell showSidebar={true} activeTab={activeTab} onTabChange={onTabChange}>
@@ -52,8 +56,11 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
           <StatsTicker />
 
           <GovCard
-            title="Chat with Nyaya Sahayak"
-            subtitle="Ask a legal question or get guided support in simple language"
+            title={t("न्याय सहायक से चैट करें", "Chat with Nyaya Sahayak")}
+            subtitle={t(
+              "कानूनी सवाल पूछें या सरल भाषा में मार्गदर्शन पाएं",
+              "Ask a legal question or get guided support in simple language"
+            )}
             icon={MessageSquare}
             accentColor="#FFC107"
             style={{ marginTop: "24px" }}
@@ -78,7 +85,10 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
                     maxWidth: "80%",
                   }}
                 >
-                  Hello! I am Nyaya Sahayak. How can I help you today?
+                  {t(
+                    "नमस्ते! मैं न्याय सहायक हूँ। मैं आज आपकी कैसे सहायता कर सकता हूँ?",
+                    "Hello! I am Nyaya Sahayak. How can I help you today?"
+                  )}
                 </div>
 
                 <div
@@ -91,7 +101,10 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
                     maxWidth: "75%",
                   }}
                 >
-                  I need help with divorce paperwork and local legal aid.
+                  {t(
+                    "मुझे तलाक के कागज़ात और स्थानीय विधिक सहायता में मदद चाहिए।",
+                    "I need help with divorce paperwork and local legal aid."
+                  )}
                 </div>
 
                 <div
@@ -105,7 +118,10 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
                     maxWidth: "85%",
                   }}
                 >
-                  You can start by checking the local legal aid office and preparing proof of residence, identity, and marriage documents.
+                  {t(
+                    "आप स्थानीय विधिक सहायता कार्यालय से संपर्क करके और निवास, पहचान तथा विवाह के दस्तावेज़ तैयार करके शुरुआत कर सकते हैं।",
+                    "You can start by checking the local legal aid office and preparing proof of residence, identity, and marriage documents."
+                  )}
                 </div>
               </div>
 
@@ -125,8 +141,8 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
                   type="text"
                   value={quickDraft}
                   onChange={(e) => setQuickDraft(e.target.value)}
-                  aria-label="Type a message to Nyaya Sahayak"
-                  placeholder="Type your message here..."
+                  aria-label={t("न्याय सहायक को संदेश लिखें", "Type a message to Nyaya Sahayak")}
+                  placeholder={t("अपना संदेश यहाँ लिखें...", "Type your message here...")}
                   style={{
                     flex: 1,
                     border: "none",
@@ -139,7 +155,7 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
                 />
                 <button
                   type="submit"
-                  aria-label="Send message"
+                  aria-label={t("संदेश भेजें", "Send message")}
                   style={{
                     display: "inline-flex",
                     alignItems: "center",
@@ -161,7 +177,12 @@ export default function Dashboard({ activeTab, onTabChange, onStartChat, onQuick
           <LegalTopicsGrid
             onTopicSelect={(topic) => {
               setActiveTopic(topic.id);
-              speak(`${topic.labelEnglish} legal guide selected.`);
+              speak(
+                t(
+                  `${topic.labelHindi} कानूनी मार्गदर्शिका चुनी गई।`,
+                  `${topic.labelEnglish} legal guide selected.`
+                )
+              );
               navigate(`/topics/${topic.id}`);
             }}
           />

@@ -50,7 +50,7 @@ class HybridFAQRetriever:
         # Stage 1: keyword search is strong for exact legal terms and section numbers.
         keyword_results = self._bm25.search(question, self._candidate_pool)
 
-        # Stage 2: multilingual embeddings retrieve questions with similar meaning.
+        # Stage 2: embeddings retrieve FAQs across Hindi, English, and Hinglish phrasing.
         dense_results = self._dense.search(question, self._candidate_pool)
 
         # Stage 3: RRF combines ranks without comparing incompatible score scales.

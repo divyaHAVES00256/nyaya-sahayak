@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { FileText, Home, ShoppingBag, Heart, Briefcase, Accessibility, Building, Shield, Clock } from "lucide-react";
 import { LEGAL_TOPICS } from "../../constants/legalTopics";
 import SectionHeading from "./SectionHeading";
+import useLang from "../../hooks/useLang";
 
 const ICON_MAP = { FileText, Home, ShoppingBag, Heart, Briefcase, Accessibility, Building, Shield };
 
@@ -18,6 +19,7 @@ function hexToRgba(hex, alpha) {
 }
 
 function TopicCard({ topic, Icon, fill, onSelect }) {
+  const { isHindi, t } = useLang();
   const [hovered,  setHovered]  = useState(false);
   const [mounted,  setMounted]  = useState(false);
 
@@ -30,7 +32,10 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${topic.labelEnglish}, ${topic.act}, estimated 5 minutes`}
+      aria-label={t(
+        `${topic.labelHindi}, ${topic.act}, अनुमानित 5 मिनट`,
+        `${topic.labelEnglish}, ${topic.act}, estimated 5 minutes`
+      )}
       onClick={() => onSelect(topic)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(topic); } }}
       onMouseEnter={() => setHovered(true)}
@@ -85,10 +90,12 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
         </span>
       </div>
 
-      {/* Labels */}
+      {/* Label */}
       <p
         style={{
-          fontFamily: "'Noto Sans Devanagari', 'Noto Sans', sans-serif",
+          fontFamily: isHindi
+            ? "'Noto Sans Devanagari', 'Noto Sans', sans-serif"
+            : "'Noto Sans', sans-serif",
           fontSize:   15,
           fontWeight: 600,
           color:      "var(--text-primary)",
@@ -97,10 +104,7 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
           transition: "color 0.25s ease",
         }}
       >
-        {topic.labelHindi}
-      </p>
-      <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "3px 0 0", transition: "color 0.25s ease" }}>
-        {topic.labelEnglish}
+        {t(topic.labelHindi, topic.labelEnglish)}
       </p>
 
       {/* Progress bar */}
@@ -126,7 +130,7 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
           />
         </div>
         <p style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 4, transition: "color 0.25s ease" }}>
-          Guide completeness
+          {t("मार्गदर्शिका पूर्णता", "Guide completeness")}
         </p>
       </div>
 
@@ -139,10 +143,10 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
           marginTop:      12,
         }}
       >
-        <span style={{ fontSize: 12, fontWeight: 500, color: topic.color }}>→ Start</span>
+        <span style={{ fontSize: 12, fontWeight: 500, color: topic.color }}>→ {t("शुरू करें", "Start")}</span>
         <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11, color: "var(--text-muted)" }}>
           <Clock size={12} aria-hidden="true" />
-          ~5 min
+          ~{t("5 मिनट", "5 min")}
         </span>
       </div>
     </div>
@@ -150,12 +154,13 @@ function TopicCard({ topic, Icon, fill, onSelect }) {
 }
 
 export default function LegalTopicsGrid({ onTopicSelect }) {
+  const { t } = useLang();
   return (
     <section id="legal-topics" aria-labelledby="topics-heading" style={{ marginTop: 24 }}>
       <SectionHeading
         id="topics-heading"
-        titleDeva="कानूनी विषय"
-        subtitle="Legal Topics — Select to begin"
+        titleDeva={t("कानूनी विषय", "Legal Topics")}
+        subtitle={t("शुरू करने के लिए विषय चुनें", "Select a topic to begin")}
       />
 
       <div

@@ -7,6 +7,9 @@ node_modules/
 # Local env files
 .env
 
+# Local Python virtual environments
+.venv/
+
 # Locally trained retrieval model weights
 backend/artifacts/mbert_dpr/
 
